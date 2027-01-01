@@ -1,0 +1,60 @@
+name: chequeos
+on:
+  push:
+    branches: [main, memoria]
+  pull_request:
+concurrency:
+  group: chequeos-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  memoria:
+    runs-on: ubuntu-24.04
+    env:
+      RAMA_MEMORIA: memoria
+    steps:
+      - uses: actions/checkout@v7
+      - name: Archivos y topes de la memoria
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "+refs/heads/$RAMA_MEMORIA:refs/remotes/origin/$RAMA_MEMORIA"
+          m="origin/$RAMA_MEMORIA"
+          fallo=0
+          for f in PLAN-MAESTRO.md .lore/SUMMARY.md .lore/ESTADO-ACTUAL.md; do
+            git cat-file -e "$m:$f" 2>/dev/null || { echo "::error::Falta $f en la rama $RAMA_MEMORIA"; fallo=1; }
+          done
+          while read -r f; do
+            case "$f" in
+              .lore/SUMMARY.md) tope=40 ;;
+              .lore/ESTADO-ACTUAL.md) tope=60 ;;
+              *) tope=200 ;;
+            esac
+            n=$(git show "$m:$f" | wc -l)
+            [ "$n" -le "$tope" ] || { echo "::error::$f tiene $n líneas; su tope es $tope"; fallo=1; }
+          done < <(git ls-tree -r --name-only "$m" -- .lore/)
+          exit "$fallo"
+  codigo:
+    if: github.ref_name != 'memoria'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Archivos base del método
+        run: |
+          set -euo pipefail
+          for f in AGENTS.md CLAUDE.md CONTEXT.md README.md .gitattributes .gitignore docs/adr/0001-tauri2-y-saf.md docs/SEGUNDA-PASADA.md; do
+            test -f "$f" || { echo "::error::Falta $f"; exit 1; }
+          done
+      - name: Guardas contra claves y EPUB fuera de fixtures
+        run: |
+          set -euo pipefail
+          bad=$(git ls-files | grep -E '\.(jks|keystore|p12|pfx|pem|key)$|(^|/)keystore\.properties$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Archivos sensibles detectados: $bad"
+            exit 1
+          fi
+          bad_epub=$(git ls-files '*.epub' | grep -v '^fixtures/' || true)
+          if [ -n "$bad_epub" ]; then
+            echo "::error::EPUB fuera de fixtures/: $bad_epub"
+            exit 1
+          fi
