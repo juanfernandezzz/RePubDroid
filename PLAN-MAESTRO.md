@@ -27,7 +27,7 @@ Editor de EPUB solo para Android (lógica en Rust, interfaz en Tauri 2 con plugi
 - Licencia: «2 MIT» → conservar MIT (`LICENSE`).
 - Identificador: «2 app.repubdroid.rust» → `applicationId = "app.repubdroid.rust"`.
 - Guardado: «4 dejar que el usuario elija» → sobrescribir original o guardar como copia.
-- Firma y secrets: «3 el repo no tiene secrets, guíame para que dejemos eso listo.» → crear keystore fuera del repo y subir secrets de a un paso.
+- Firma y secrets: «3 el repo no tiene secrets, guíame para que dejemos eso listo.» y «Fusiona pr 1 y NO haremos nada en mi PC. Vamos a trabajar estrictamente en la nube.» → todo en la nube (VM + GitHub Actions); nada en el PC del Director.
 - Skills: «usa el workflow de mi skill @orquestar-proyecto-con-agentes-multiagente con todo el proyecto, respondas siempre con mi skill @respuesta-condensada y que al final hagas una auditoría del código para optimizarlo con mi skill @optimize-rust-performance».
 
 ## Skills elegidas
