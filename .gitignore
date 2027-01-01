@@ -1,0 +1,41 @@
+# Rust / Tauri
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Frontend
+node_modules/
+dist/
+.vite/
+
+# Android / Gradle
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/build/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/local.properties
+*.apk
+*.aab
+
+# Claves, firma y secretos (NUNCA subir al repo público)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+google-services.json
+.env
+.env.*
+
+# Documentos personales y temporales EPUB (solo se permiten fixtures sintéticos)
+*.epub
+!fixtures/**/*.epub
+*.epub.tmp
+*.bak
+
+# Herramientas locales / SO
+.DS_Store
+Thumbs.db
+tmp/
+bench/out/
