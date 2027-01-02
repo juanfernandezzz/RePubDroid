@@ -1,0 +1,154 @@
+name: android-apk
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build-signed-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Instalar targets Android de Rust
+        run: rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          shared-key: android-apk
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-36 build-tools;35.0.0 ndk;28.2.13676358'
+      - name: Configurar firma release desde GitHub Secrets
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEY_BASE64:-}" ]; then
+            echo "::error::Falta secret ANDROID_KEY_BASE64"
+            exit 1
+          fi
+          KS="$RUNNER_TEMP/repubdroid-release.jks"
+          printf '%s' "$ANDROID_KEY_BASE64" | base64 -d > "$KS"
+          esc_prop() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/:/\\:/g; s/=/\\=/g'; }
+          {
+            echo "keyAlias=$(esc_prop "$ANDROID_KEY_ALIAS")"
+            echo "keyPassword=$(esc_prop "$ANDROID_KEY_PASSWORD")"
+            echo "storePassword=$(esc_prop "$ANDROID_KEYSTORE_PASSWORD")"
+            echo "storeFile=$(esc_prop "$KS")"
+          } > src-tauri/gen/android/keystore.properties
+      - name: Fijar versionCode creciente
+        run: |
+          set -euo pipefail
+          VC=$(( 10 + ${GITHUB_RUN_NUMBER:-1} ))
+          echo "VERSION_CODE=$VC" >> "$GITHUB_ENV"
+          jq --argjson vc "$VC" '.bundle.android.versionCode = $vc' src-tauri/tauri.conf.json > src-tauri/tauri.conf.json.tmp
+          mv src-tauri/tauri.conf.json.tmp src-tauri/tauri.conf.json
+          echo "Usando versionCode=$VC"
+      - name: Instalar deps web y compilar APK firmado (aarch64 + x86_64)
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npx tauri android build --apk --split-per-abi --target aarch64 x86_64 --ci
+      - name: Verificar firma y permisos offline de los APK
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | sort | tee "$RUNNER_TEMP/apks.txt"
+          for apk in $(cat "$RUNNER_TEMP/apks.txt"); do
+            echo "=== $apk ==="
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk"
+            "$BUILD_TOOLS/zipalign" -c -P 16 4 "$apk"
+            PERMS=$("$BUILD_TOOLS/aapt" dump permissions "$apk" || true)
+            echo "$PERMS"
+            if echo "$PERMS" | grep -q "android.permission.INTERNET"; then
+              echo "::error::El APK declara android.permission.INTERNET"
+              exit 1
+            fi
+          done
+      - name: Limpiar keystore temporal
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/repubdroid-release.jks" src-tauri/gen/android/keystore.properties
+      - uses: actions/upload-artifact@v7
+        with:
+          name: repubdroid-signed-apk-v${{ env.VERSION_CODE }}
+          path: src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  emulator-smoke:
+    needs: build-signed-apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: repubdroid-signed-apk-*
+          merge-multiple: true
+          path: apks
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm
+      - name: Smoke test y tiempo de arranque en emulador Android (API 35)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            set -euo pipefail
+            APK=$(find apks -name "*x86_64*.apk" | head -n 1)
+            if [ -z "$APK" ]; then
+              echo "APKs disponibles:"
+              find apks -type f
+              exit 1
+            fi
+            adb install -r "$APK"
+            adb logcat -c
+            echo "=== Arranque frío ==="
+            START_OUT=$(adb shell am start -W -n app.repubdroid.rust/.MainActivity)
+            echo "$START_OUT"
+            sleep 4
+            PID=$(adb shell pidof app.repubdroid.rust || true)
+            if [ -z "$PID" ]; then
+              echo "::error::La app no siguió viva tras arrancar"
+              adb logcat -d | tail -n 120
+              exit 1
+            fi
+            echo "Proceso vivo con PID=$PID"
+            adb shell dumpsys meminfo app.repubdroid.rust | head -n 30 || true
+            adb exec-out screencap -p > emulator-home.png
+            echo "=== Reinstalación encima (-r) ==="
+            adb install -r "$APK"
+            adb shell am start -W -n app.repubdroid.rust/.MainActivity
+            echo "=== Push fixture EPUB ==="
+            adb push fixtures/basico_epub3.epub /sdcard/Download/basico_epub3.epub
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: emulator-smoke-screenshot
+          path: emulator-home.png
+          if-no-files-found: ignore
+          retention-days: 14

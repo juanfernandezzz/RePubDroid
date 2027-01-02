@@ -45,7 +45,7 @@ jobs:
           for f in AGENTS.md CLAUDE.md CONTEXT.md README.md .gitattributes .gitignore docs/adr/0001-tauri2-y-saf.md docs/SEGUNDA-PASADA.md; do
             test -f "$f" || { echo "::error::Falta $f"; exit 1; }
           done
-      - name: Guardas contra claves y EPUB fuera de fixtures
+      - name: Guardas contra claves, detachFd y EPUB fuera de fixtures
         run: |
           set -euo pipefail
           bad=$(git ls-files | grep -E '\.(jks|keystore|p12|pfx|pem|key)$|(^|/)keystore\.properties$' || true)
@@ -58,3 +58,38 @@ jobs:
             echo "::error::EPUB fuera de fixtures/: $bad_epub"
             exit 1
           fi
+          bad_fd=$(git grep -nE '\.detachFd\(' -- 'src-tauri/plugins/' || true)
+          if [ -n "$bad_fd" ]; then
+            echo "::error::No usar llamadas .detachFd() en plugins Android: $bad_fd"
+            exit 1
+          fi
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: swatinem/rust-cache@v2
+        with:
+          shared-key: chequeos-core
+      - name: Formato Rust (repubdroid-core y plugin SAF)
+        run: cargo fmt --all --check
+      - name: Linter Rust (repubdroid-core)
+        run: cargo clippy -p repubdroid-core --all-targets -- -D warnings
+      - name: Pruebas Rust (repubdroid-core)
+        run: cargo test -p repubdroid-core
+      - name: Compilar interfaz web (Vite)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Instalar EPUBCheck 5.4.0 y validar fixtures + roundtrip
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/epubcheck"
+          curl -fsSL -o "$RUNNER_TEMP/epubcheck.zip" \
+            "https://github.com/w3c/epubcheck/releases/download/v5.4.0/epubcheck-5.4.0.zip"
+          unzip -q -o "$RUNNER_TEMP/epubcheck.zip" -d "$RUNNER_TEMP/epubcheck"
+          EPUBCHECK_JAR="$RUNNER_TEMP/epubcheck/epubcheck-5.4.0/epubcheck.jar" \
+            bash scripts/verificar-epubcheck.sh
