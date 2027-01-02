@@ -118,7 +118,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: |
-            set -euo pipefail
+            set -eu
             APK=$(find apks -name "*x86_64*.apk" | head -n 1)
             if [ -z "$APK" ]; then
               echo "APKs disponibles:"
@@ -139,6 +139,8 @@ jobs:
             fi
             echo "Proceso vivo con PID=$PID"
             adb shell dumpsys meminfo app.repubdroid.rust | head -n 30 || true
+            echo "=== Logcat filtrado ==="
+            adb logcat -d -s RustStdoutStderr:* chromium:* AndroidRuntime:* || true
             adb exec-out screencap -p > emulator-home.png
             echo "=== Reinstalación encima (-r) ==="
             adb install -r "$APK"
