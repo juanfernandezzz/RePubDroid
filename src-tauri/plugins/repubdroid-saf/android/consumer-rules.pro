@@ -1,0 +1,2 @@
+-keep class app.repubdroid.saf.** { *; }
+-keepclassmembers class app.repubdroid.saf.** { *; }
