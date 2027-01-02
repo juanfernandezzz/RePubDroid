@@ -1,0 +1,11 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Permisos internos para abrir y guardar EPUB mediante Android SAF y escuchar eventos onPause."
+permissions = [
+  "allow-open-document",
+  "allow-save-overwrite",
+  "allow-save-as-copy",
+  "allow-register-listener",
+  "allow-remove-listener",
+]

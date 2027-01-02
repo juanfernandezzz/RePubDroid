@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "default",
+  "description": "Capacidades mínimas de RePubDroid para la ventana principal.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "repubdroid-saf:default"
+  ]
+}

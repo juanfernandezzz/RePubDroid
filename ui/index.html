@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>RePubDroid</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <main id="app">
+      <!-- Vista inicial -->
+      <section id="view-home" class="screen">
+        <div class="home-card">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">R</div>
+            <div>
+              <h1>RePubDroid</h1>
+              <p class="subtitle">Editor de EPUB adaptable · sin internet · sin DRM</p>
+            </div>
+          </div>
+
+          <div id="recovery-banner" class="banner banner-warn hidden" role="status">
+            <div>
+              <strong>Cambios recuperables</strong>
+              <p id="recovery-text"></p>
+            </div>
+            <div class="banner-actions">
+              <button id="btn-recover" class="btn btn-primary" type="button">Recuperar</button>
+              <button id="btn-discard-recovery" class="btn btn-ghost" type="button">Descartar</button>
+            </div>
+          </div>
+
+          <div class="home-actions">
+            <button id="btn-open-home" class="btn btn-primary btn-lg" type="button">
+              Abrir EPUB
+            </button>
+          </div>
+
+          <p id="home-error" class="error-box hidden" role="alert"></p>
+          <p class="hint">
+            Toca cualquier párrafo o cuadro para editarlo. Tu texto se guarda automáticamente en el dispositivo antes de tocar el archivo original.
+          </p>
+        </div>
+      </section>
+
+      <!-- Vista del editor -->
+      <section id="view-editor" class="screen hidden">
+        <header class="topbar">
+          <button id="btn-back" class="btn btn-icon" type="button" aria-label="Volver">
+            ←
+          </button>
+          <div class="topbar-title">
+            <div id="book-title" class="book-title"></div>
+            <div id="save-status" class="save-status">Sin cambios</div>
+          </div>
+          <button id="btn-open-top" class="btn btn-ghost" type="button">Abrir</button>
+          <button id="btn-save" class="btn btn-primary" type="button">Guardar</button>
+        </header>
+
+        <nav class="chapterbar" aria-label="Capítulos">
+          <button id="btn-prev" class="btn btn-sm" type="button" aria-label="Capítulo anterior">
+            ‹ Anterior
+          </button>
+          <select id="chapter-select" class="chapter-select" aria-label="Seleccionar capítulo"></select>
+          <button id="btn-next" class="btn btn-sm" type="button" aria-label="Capítulo siguiente">
+            Siguiente ›
+          </button>
+        </nav>
+
+        <div id="editor-alert" class="toast hidden" role="status"></div>
+
+        <div class="frame-wrap">
+          <iframe
+            id="epub-frame"
+            class="epub-frame"
+            sandbox="allow-same-origin"
+            title="Editor de capítulo EPUB"
+          ></iframe>
+        </div>
+
+        <footer class="metricsbar" id="metrics-bar">
+          <span id="metric-text">Listo</span>
+        </footer>
+      </section>
+
+      <!-- Modal de guardado (el usuario elige sobrescribir o copia nueva) -->
+      <div id="save-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="save-modal-title">
+        <div class="modal-card">
+          <h2 id="save-modal-title">Guardar EPUB</h2>
+          <p id="save-modal-desc">Elige cómo guardar tus cambios. Primero validaremos el archivo completo.</p>
+          <div class="modal-actions">
+            <button id="btn-save-overwrite" class="btn btn-primary" type="button">
+              Sobrescribir original
+            </button>
+            <button id="btn-save-copy" class="btn btn-secondary" type="button">
+              Guardar como copia nueva
+            </button>
+            <button id="btn-save-cancel" class="btn btn-ghost" type="button">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
